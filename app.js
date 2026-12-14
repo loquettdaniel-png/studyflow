@@ -10,6 +10,8 @@ const KEY = 'sf.v1';
 const DEF = { courses: [], tasks: [], anns: [], hidden: [], lastSync: 0, clientId: '', name: '', photo: '', email: '', autoAdd: true };
 let S;
 try { S = Object.assign({}, DEF, JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) { S = { ...DEF }; }
+const CLIENT_ID = '426807252805-0npc2cc46dgu2j6ov1dnign21ucs35n0.apps.googleusercontent.com';
+if (!S.clientId) S.clientId = CLIENT_ID;
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
 
 /* ---------- Datas ---------- */
@@ -514,7 +516,7 @@ $('#view').addEventListener('click', e => {
   if (act === 'imp') $('#fileIn').click();
   if (act === 'wipe') {
     const s = sheet(`<h2>Apagar tudo?</h2><p style="color:var(--dim)">Todas as tarefas e configurações deste aparelho serão apagadas.</p><div class="btns" style="margin-top:16px"><button class="btn danger" data-x="y">Apagar tudo</button><button class="btn" data-x="n">Cancelar</button></div>`);
-    s.onclick = e2 => { const x = e2.target.closest('[data-x]'); if (!x) return; if (x.dataset.x === 'y') { S = { ...DEF }; tok = null; localStorage.removeItem('sf.tok'); save(); toast('Tudo apagado'); } closeSheet(); render(); };
+    s.onclick = e2 => { const x = e2.target.closest('[data-x]'); if (!x) return; if (x.dataset.x === 'y') { S = { ...DEF, clientId: CLIENT_ID }; tok = null; localStorage.removeItem('sf.tok'); save(); toast('Tudo apagado'); } closeSheet(); render(); };
   }
 });
 $('#view').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('.next')) openTask(e.target.dataset.open); });
