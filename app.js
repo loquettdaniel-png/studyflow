@@ -7,11 +7,13 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 
 /* ---------- Dados ---------- */
 const KEY = 'sf.v1';
-const DEF = { courses: [], tasks: [], anns: [], hidden: [], lastSync: 0, clientId: '', name: '', photo: '', email: '', autoAdd: true };
+const DEF = { courses: [], tasks: [], anns: [], hidden: [], lastSync: 0, clientId: '', name: '', photo: '', email: '', autoAdd: true, keep: [] };
 let S;
 try { S = Object.assign({}, DEF, JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) { S = { ...DEF }; }
 const CLIENT_ID = '426807252805-0npc2cc46dgu2j6ov1dnign21ucs35n0.apps.googleusercontent.com';
 if (!S.clientId) S.clientId = CLIENT_ID;
+if (!Array.isArray(S.keep)) S.keep = [];
+const isKept = t => S.keep.includes(t.id);
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
 
 /* ---------- Datas ---------- */
@@ -29,7 +31,7 @@ function dueLabel(k) {
   if (n === 0) return 'Hoje';
   if (n === 1) return 'Amanhã';
   if (n === -1) return 'Ontem';
-  if (n < 0) return `Atrasada ${-n} dias`;
+  if (n < 0) return `Há ${-n} dias`;
   if (n < 7) return SEM[parseKey(k).getDay()].replace(/^./, c => c.toUpperCase());
   const d = parseKey(k); return `${d.getDate()} ${MES[d.getMonth()].slice(0, 3)}`;
 }
@@ -208,6 +210,7 @@ async function sync(interactive = true) {
     }));
     // avisos adicionados à mão continuam
     for (const x of S.tasks) if (x.src === 'aviso' && !tasks.some(y => y.id === x.id) && x.pinned) tasks.push(x);
+    for (const x of S.tasks) if (S.keep.includes(x.id) && !tasks.some(y => y.id === x.id)) tasks.push(x);
     S.tasks = tasks; S.anns = anns.sort((a, b) => (b.created || '').localeCompare(a.created || ''));
     S.lastSync = Date.now(); save();
     const novas = prev.size ? tasks.filter(x => !prev.has(x.id)).length : 0;
@@ -251,6 +254,7 @@ const ICK = '<svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>';
 const IC = {
   cal: '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4M8 14h.01M12 14h.01M16 14h.01"/></svg>',
   cap: '<svg viewBox="0 0 24 24"><path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c3 2.5 9 2.5 12 0v-5"/></svg>',
+  pin: '<svg viewBox="0 0 24 24"><path d="M7 3.5h10v17l-5-3.6-5 3.6z"/></svg>',
   ok: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg>'
 };
 const typeBadge = t => t.type === 'prova' ? '<span class="badge prova">Prova</span>' : t.type === 'trabalho' ? '<span class="badge trabalho">Trabalho</span>' : '';
@@ -261,12 +265,14 @@ function taskRow(t) {
   return `<div class="task ${t.done ? 'done' : ''}" style="--cc:${t.courseId ? c1 : '#94a3b8'}">
     <button class="chk" data-done="${esc(t.id)}" aria-label="${t.done ? 'Desmarcar' : 'Marcar como feita'}" aria-pressed="${t.done}">${ICK}</button>
     <button class="tb" data-open="${esc(t.id)}"><span class="tt">${esc(t.title)}</span>
-      <span class="tm"><span class="chip">${esc(courseName(t.courseId))}</span>${typeBadge(t)}${t.src === 'aviso' ? '<span class="badge aviso">Do mural</span>' : ''}${t.turned ? '<span>Entregue no Classroom</span>' : ''}</span></button>
+      <span class="tm"><span class="chip">${esc(courseName(t.courseId))}</span>${typeBadge(t)}${isKept(t) ? '<span class="badge keep">Guardada</span>' : ''}${t.src === 'aviso' ? '<span class="badge aviso">Do mural</span>' : ''}${t.turned ? '<span>Entregue no Classroom</span>' : ''}</span></button>
     <span class="due ${cls}">${dueLabel(t.due)}${t.time && n != null && n >= 0 && n < 2 ? ' ' + t.time : ''}</span></div>`;
 }
 const listOf = (arr, emptyTitle, emptyText) => arr.length ? `<div class="list">${arr.map(taskRow).join('')}</div>` : `<div class="empty"><b>${emptyTitle}</b>${emptyText}</div>`;
 const byDue = (a, b) => (a.due || '9999').localeCompare(b.due || '9999') || (a.time || '').localeCompare(b.time || '');
-const live = () => { const k = key(today()); return S.tasks.filter(t => !t.due || t.due >= k); };
+const live = () => { const k = key(today()); return S.tasks.filter(t => !t.due || t.due >= k || isKept(t)); };
+const kept = () => S.tasks.filter(isKept).sort(byDue);
+const passed = () => { const k = key(today()); return S.tasks.filter(t => t.due && t.due < k && diffDays(t.due) >= -45 && !isKept(t)).sort(byDue).reverse(); };
 const pending = () => live().filter(t => !t.done);
 const connectCard = () => `<div class="connect"><h2>Conecte seu Google Classroom</h2><p>As tarefas, provas e avisos das suas turmas aparecem aqui sozinhos, organizados no calendário.</p><div class="btns"><button class="btn pri" data-act="${S.clientId ? 'sync' : 'cfg'}">${S.clientId ? 'Entrar com Google' : 'Configurar conexão'}</button><button class="btn" data-act="new">Adicionar tarefa à mão</button></div></div>`;
 
@@ -281,6 +287,7 @@ function vHoje() {
   const wk = live().filter(t => t.due && diffDays(t.due) <= 6);
   const feitas = wk.filter(t => t.done).length;
   const pct = wk.length ? Math.round(wk.filter(t => t.done).length / wk.length * 100) : 0;
+  const kp = kept();
   const nx = p.find(t => diffDays(t.due) >= 0);
     let next = '';
   if (nx) {
@@ -297,6 +304,7 @@ function vHoje() {
       <div class="stat"><i class="si">${IC.cal}</i><b>${week.length + tod.length + tom.length}</b><span>para os próximos 7 dias</span></div>
       <div class="stat g"><i class="si">${IC.cap}</i><b>${provas.length}</b><span>${provas.length === 1 ? 'prova' : 'provas'} em 2 semanas</span></div>
       <div class="stat t"><i class="si">${IC.ok}</i><b>${feitas}</b><span>${feitas === 1 ? 'feita' : 'feitas'} esta semana</span></div></div>
+    ${kp.length ? `<div class="sec keep"><h2>${IC.pin} Guardadas</h2><span>${kp.length}</span></div>${listOf(kp)}` : ''}
     ${next}
     <div class="sec"><h2>Hoje</h2><span>${tod.length || ''}</span></div>${listOf(tod, 'Nada para hoje', 'Aproveite para adiantar o que vem aí.')}
     <div class="sec"><h2>Amanhã</h2><span>${tom.length || ''}</span></div>${listOf(tom, 'Amanhã está livre', 'Nenhuma entrega marcada.')}
@@ -308,7 +316,7 @@ function vAgenda() {
   const first = new Date(y, m, 1).getDay(), days = new Date(y, m + 1, 0).getDate();
   const tk = key(today());
   const by = {};
-  for (const t of live()) if (t.due) (by[t.due] = by[t.due] || []).push(t);
+  for (const t of live()) if (t.due && t.due >= tk) (by[t.due] = by[t.due] || []).push(t);
   let cells = '';
   for (let i = 0; i < first; i++) cells += '<div class="day out"></div>';
   for (let d = 1; d <= days; d++) {
@@ -339,13 +347,20 @@ function vTarefas() {
   if (taskFilter === 'pend') arr = arr.filter(t => !t.done && t.due);
   if (taskFilter === 'done') arr = arr.filter(t => t.done);
   if (taskFilter === 'semprazo') arr = arr.filter(t => !t.due && !t.done);
+  if (taskFilter === 'keep') arr = kept();
   if (q) { const n = noAcc(q); arr = arr.filter(t => noAcc(t.title + ' ' + courseName(t.courseId)).includes(n)); }
-  arr.sort(byDue); if (taskFilter === 'done') arr.reverse();
-  const segs = [['pend', 'Pendentes'], ['semprazo', 'Sem prazo'], ['done', 'Feitas']];
+  if (taskFilter !== 'keep') arr.sort(byDue); if (taskFilter === 'done') arr.reverse();
+  const segs = [['pend', 'Pendentes'], ['keep', 'Guardadas'], ['semprazo', 'Sem prazo'], ['done', 'Feitas']];
   return `<div class="ph"><h1>Tarefas</h1></div>
     <div class="seg">${segs.map(([k, l]) => `<button data-filter="${k}" aria-pressed="${taskFilter === k}">${l}</button>`).join('')}</div>
     <input class="search" id="q" type="search" placeholder="Buscar tarefa ou matéria" value="${esc(q)}" autocomplete="off">
-    <div id="tl">${listOf(arr, 'Nada por aqui', taskFilter === 'done' ? 'As tarefas que você marcar como feitas aparecem aqui.' : 'Nenhuma tarefa nesta lista.')}</div>`;
+    <div id="tl">${taskFilter === 'keep' ? keepView(arr) : listOf(arr, 'Nada por aqui', taskFilter === 'done' ? 'As tarefas que você marcar como feitas aparecem aqui.' : 'Nenhuma tarefa nesta lista.')}</div>`;
+}
+function keepView(arr) {
+  const ps = passed().filter(t => !q || noAcc(t.title + ' ' + courseName(t.courseId)).includes(noAcc(q)));
+  return listOf(arr, 'Nenhuma tarefa guardada', 'Guarde as tarefas que você ainda precisa fazer (faltou, viajou…). Elas ficam aqui até você tirar.')
+    + `<div class="sec"><h2>Já passaram</h2><span>${ps.length || ''}</span></div>`
+    + (ps.length ? `<p class="hint">Toque em ${IC.pin} para guardar uma tarefa que você ainda tem que fazer.</p><div class="list">${ps.map(t => taskRow(t).replace('<span class="due', `<button class="pinb" data-keep="${esc(t.id)}" aria-label="Guardar">${IC.pin}</button><span class="due`)).join('')}</div>` : '<div class="empty"><b>Nada aqui</b>As tarefas dos últimos dias aparecem aqui.</div>');
 }
 
 function vAjustes() {
@@ -409,15 +424,22 @@ function openTask(id) {
     ${t.desc ? `<div class="desc">${esc(t.desc)}</div>` : ''}
     <div class="btns" style="margin-top:16px">
       <button class="btn pri" data-x="done">${t.done ? 'Marcar como pendente' : 'Marcar como feita'}</button>
+      <button class="btn ${isKept(t) ? '' : 'gold'}" data-x="keep">${IC.pin} ${isKept(t) ? 'Tirar das guardadas' : 'Guardar até eu tirar'}</button>
       ${t.link ? `<a class="btn" href="${esc(t.link)}" target="_blank" rel="noopener">Abrir no Classroom</a>` : ''}
       ${t.src !== 'classroom' ? '<button class="btn" data-x="edit">Editar</button><button class="btn danger" data-x="del">Excluir</button>' : ''}
     </div>`);
   s.addEventListener('click', e => {
     const x = e.target.closest('[data-x]'); if (!x) return;
     if (x.dataset.x === 'done') { toggleDone(t.id); closeSheet(); }
+    if (x.dataset.x === 'keep') { toggleKeep(t.id); closeSheet(); }
     if (x.dataset.x === 'edit') { closeSheet(); setTimeout(() => editTask(t), 50); }
-    if (x.dataset.x === 'del') { if (t.src === 'aviso') S.hidden.push(t.id); S.tasks = S.tasks.filter(y => y !== t); save(); closeSheet(); render(); toast('Tarefa excluída'); }
+    if (x.dataset.x === 'del') { if (t.src === 'aviso') S.hidden.push(t.id); S.keep = S.keep.filter(k => k !== t.id); S.tasks = S.tasks.filter(y => y !== t); save(); closeSheet(); render(); toast('Tarefa excluída'); }
   });
+}
+function toggleKeep(id) {
+  if (S.keep.includes(id)) { S.keep = S.keep.filter(k => k !== id); toast('Tirada das guardadas'); }
+  else { S.keep.push(id); toast('Guardada! Fica no app até você tirar'); }
+  save(); render();
 }
 function toggleDone(id) {
   const t = S.tasks.find(x => x.id === id); if (!t) return;
@@ -493,6 +515,7 @@ $('#syncBtn').addEventListener('click', () => sync(true));
 $('#avatar').addEventListener('click', () => go('ajustes'));
 $('#view').addEventListener('click', e => {
   const t = e.target;
+  const kb = t.closest('[data-keep]'); if (kb) return toggleKeep(kb.dataset.keep);
   const d = t.closest('[data-done]'); if (d) return toggleDone(d.dataset.done);
   const o = t.closest('[data-open]'); if (o) return openTask(o.dataset.open);
   const day = t.closest('[data-day]'); if (day) { selDay = day.dataset.day; render(); return; }
@@ -518,7 +541,7 @@ $('#view').addEventListener('click', e => {
     if (changed || !S.lastSync) sync(true); else toast('ID salvo');
   }
   if (act === 'exp') {
-    const txt = JSON.stringify({ studyflow: 1, tasks: S.tasks.filter(x => x.src !== 'classroom' || x.doneManual), hidden: S.hidden, name: S.name, clientId: S.clientId });
+    const txt = JSON.stringify({ studyflow: 1, tasks: S.tasks.filter(x => x.src !== 'classroom' || x.doneManual), hidden: S.hidden, keep: S.keep, name: S.name, clientId: S.clientId });
     navigator.clipboard.writeText(txt).then(() => toast('Backup copiado. Cole num bloco de notas.'), () => toast('Não foi possível copiar'));
   }
   if (act === 'imp') $('#fileIn').click();
@@ -540,6 +563,7 @@ $('#fileIn').addEventListener('change', async e => {
     const ids = new Set(S.tasks.map(t => t.id));
     for (const t of d.tasks || []) if (t && t.id && t.title && !ids.has(t.id)) S.tasks.push({ id: String(t.id), src: String(t.src || 'manual'), courseId: String(t.courseId || ''), title: String(t.title), desc: String(t.desc || ''), due: /^\d{4}-\d\d-\d\d$/.test(t.due) ? t.due : '', time: String(t.time || ''), type: ['prova', 'trabalho'].includes(t.type) ? t.type : 'tarefa', done: !!t.done, pinned: true });
     if (Array.isArray(d.hidden)) S.hidden = [...new Set(S.hidden.concat(d.hidden.map(String)))];
+    if (Array.isArray(d.keep)) S.keep = [...new Set(S.keep.concat(d.keep.map(String)))];
     if (!S.clientId && d.clientId) S.clientId = String(d.clientId);
     save(); render(); toast('Backup importado');
   } catch (err) { toast('Arquivo de backup inválido'); }
