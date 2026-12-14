@@ -7,7 +7,7 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 
 /* ---------- Dados ---------- */
 const KEY = 'sf.v1';
-const DEF = { courses: [], tasks: [], anns: [], hidden: [], lastSync: 0, clientId: '', name: '', photo: '', autoAdd: true };
+const DEF = { courses: [], tasks: [], anns: [], hidden: [], lastSync: 0, clientId: '', name: '', photo: '', email: '', autoAdd: true };
 let S;
 try { S = Object.assign({}, DEF, JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) { S = { ...DEF }; }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
@@ -99,9 +99,9 @@ function detectDates(text, baseISO) {
 }
 
 /* ---------- Google Classroom ---------- */
-const SCOPES = 'openid profile https://www.googleapis.com/auth/classroom.courses.readonly https://www.googleapis.com/auth/classroom.coursework.me.readonly https://www.googleapis.com/auth/classroom.announcements.readonly';
+const SCOPES = 'openid profile email https://www.googleapis.com/auth/classroom.courses.readonly https://www.googleapis.com/auth/classroom.coursework.me.readonly https://www.googleapis.com/auth/classroom.announcements.readonly';
 let tok = null, tokenClient = null, gisP = null;
-try { const t = JSON.parse(sessionStorage.getItem('sf.tok')); if (t && t.exp > Date.now() + 60000) tok = t; } catch (e) {}
+try { const t = JSON.parse(localStorage.getItem('sf.tok')); if (t && t.exp > Date.now() + 60000) tok = t; } catch (e) {}
 function loadGIS() {
   if (window.google && google.accounts && google.accounts.oauth2) return Promise.resolve();
   if (gisP) return gisP;
@@ -123,17 +123,17 @@ function getToken(interactive) {
       callback: r => {
         if (r.error) return rej(new Error(r.error_description || r.error));
         tok = { v: r.access_token, exp: Date.now() + (r.expires_in || 3600) * 1000 };
-        try { sessionStorage.setItem('sf.tok', JSON.stringify(tok)); } catch (e) {}
+        try { localStorage.setItem('sf.tok', JSON.stringify(tok)); } catch (e) {}
         res(tok.v);
       },
       error_callback: e => rej(new Error(e.type === 'popup_closed' ? 'Login cancelado' : (e.message || 'Login falhou')))
     });
-    tokenClient.requestAccessToken({ prompt: S.lastSync ? '' : 'consent' });
+    tokenClient.requestAccessToken(Object.assign({ prompt: S.lastSync ? '' : 'consent' }, S.email ? { login_hint: S.email, hint: S.email } : {}));
   }));
 }
 async function api(path, t) {
   const r = await fetch(path.startsWith('http') ? path : 'https://classroom.googleapis.com/v1/' + path, { headers: { Authorization: 'Bearer ' + t } });
-  if (r.status === 401) { tok = null; sessionStorage.removeItem('sf.tok'); throw new Error('login'); }
+  if (r.status === 401) { tok = null; localStorage.removeItem('sf.tok'); throw new Error('login'); }
   if (!r.ok) { let m = r.status; try { m = (await r.json()).error.message; } catch (e) {} throw new Error(m); }
   return r.json();
 }
@@ -167,7 +167,7 @@ async function sync(interactive = true) {
     const t = await getToken(interactive);
     try {
       const u = await api('https://www.googleapis.com/oauth2/v3/userinfo', t);
-      S.name = u.given_name || u.name || S.name; S.photo = u.picture || S.photo;
+      S.name = u.given_name || u.name || S.name; S.photo = u.picture || S.photo; S.email = u.email || S.email;
     } catch (e) {}
     const cs = await all('courses?studentId=me&courseStates=ACTIVE', 'courses', t);
     const old = new Map(S.courses.map(c => [c.id, c]));
@@ -208,7 +208,9 @@ async function sync(interactive = true) {
     for (const x of S.tasks) if (x.src === 'aviso' && !tasks.some(y => y.id === x.id) && x.pinned) tasks.push(x);
     S.tasks = tasks; S.anns = anns.sort((a, b) => (b.created || '').localeCompare(a.created || ''));
     S.lastSync = Date.now(); save();
-    toast(`Sincronizado: ${S.courses.length} turmas, ${tasks.filter(x => x.src !== 'manual').length} atividades`);
+    const novas = prev.size ? tasks.filter(x => !prev.has(x.id)).length : 0;
+    if (novas) toast(`${novas} ${novas === 1 ? 'tarefa nova anotada' : 'tarefas novas anotadas'} no calendário`);
+    else if (interactive) toast(`Tudo em dia: ${S.courses.length} turmas sincronizadas`);
   } catch (e) {
     if (e.message === 'login') { if (interactive) toast('Entre de novo no Google'); }
     else if (e.message === 'clientId') go('ajustes');
@@ -234,7 +236,7 @@ function ago(t) {
 }
 function signOut() {
   if (tok && window.google && google.accounts) try { google.accounts.oauth2.revoke(tok.v); } catch (e) {}
-  tok = null; sessionStorage.removeItem('sf.tok');
+  tok = null; localStorage.removeItem('sf.tok');
   S.courses = []; S.anns = []; S.tasks = S.tasks.filter(x => x.src === 'manual'); S.name = ''; S.photo = ''; S.lastSync = 0; save();
   toast('Você saiu da conta Google'); render();
 }
@@ -512,7 +514,7 @@ $('#view').addEventListener('click', e => {
   if (act === 'imp') $('#fileIn').click();
   if (act === 'wipe') {
     const s = sheet(`<h2>Apagar tudo?</h2><p style="color:var(--dim)">Todas as tarefas e configurações deste aparelho serão apagadas.</p><div class="btns" style="margin-top:16px"><button class="btn danger" data-x="y">Apagar tudo</button><button class="btn" data-x="n">Cancelar</button></div>`);
-    s.onclick = e2 => { const x = e2.target.closest('[data-x]'); if (!x) return; if (x.dataset.x === 'y') { S = { ...DEF }; tok = null; sessionStorage.removeItem('sf.tok'); save(); toast('Tudo apagado'); } closeSheet(); render(); };
+    s.onclick = e2 => { const x = e2.target.closest('[data-x]'); if (!x) return; if (x.dataset.x === 'y') { S = { ...DEF }; tok = null; localStorage.removeItem('sf.tok'); save(); toast('Tudo apagado'); } closeSheet(); render(); };
   }
 });
 $('#view').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('.next')) openTask(e.target.dataset.open); });
@@ -548,14 +550,28 @@ function startAurora() { cancelAnimationFrame(raf); raf = requestAnimationFrame(
 function stopAurora() { cancelAnimationFrame(raf); }
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) stopAurora();
-  else { if (tab === 'hoje') startAurora(); if (S.lastSync && Date.now() - S.lastSync > 30 * 60000 && tok) sync(false); }
+  else { if (tab === 'hoje') startAurora(); autoSync(); }
 });
 
 /* ---------- Início ---------- */
 const h0 = location.hash.slice(1);
 if (VIEWS[h0]) tab = h0;
 render();
-if (tok && S.clientId) sync(false);
+/* sincronização automática: ao abrir, ao voltar para o app e a cada 15 min */
+function tokOk() { return tok && tok.exp > Date.now() + 60000; }
+let armed = false;
+function autoSync() {
+  if (!S.clientId || !S.lastSync || syncing) return;
+  if (Date.now() - S.lastSync < 5 * 60000) return;
+  if (tokOk()) return sync(false);
+  // o Google só deixa renovar o acesso depois de um toque na tela
+  if (armed) return; armed = true;
+  setSync(false); $('#syncTxt').textContent = 'Toque para atualizar';
+  const go1 = e => { if (e.target.closest && e.target.closest('#sheet')) return; armed = false; document.removeEventListener('pointerdown', go1, true); sync(true); };
+  document.addEventListener('pointerdown', go1, true);
+}
+autoSync();
+setInterval(() => { if (!document.hidden && tokOk() && Date.now() - S.lastSync > 15 * 60000) sync(false); }, 60000);
 if ('serviceWorker' in navigator) { try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {} }
 setInterval(() => { if (!syncing) setSync(false); }, 60000);
 }
