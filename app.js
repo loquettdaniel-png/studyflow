@@ -248,11 +248,16 @@ let tab = 'hoje', calMonth = (() => { const d = today(); d.setDate(1); return d;
 let toastT;
 function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2600); }
 const ICK = '<svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>';
+const IC = {
+  cal: '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4M8 14h.01M12 14h.01M16 14h.01"/></svg>',
+  cap: '<svg viewBox="0 0 24 24"><path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c3 2.5 9 2.5 12 0v-5"/></svg>',
+  ok: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg>'
+};
 const typeBadge = t => t.type === 'prova' ? '<span class="badge prova">Prova</span>' : t.type === 'trabalho' ? '<span class="badge trabalho">Trabalho</span>' : '';
 function taskRow(t) {
   const [c1] = colorOf(t.courseId);
   const n = t.due ? diffDays(t.due) : null;
-  const cls = t.done ? '' : n != null && n < 0 ? 'late' : n != null && n <= 1 ? 'soon' : '';
+  const cls = t.done ? '' : n != null && n <= 1 ? 'soon' : '';
   return `<div class="task ${t.done ? 'done' : ''}" style="--cc:${t.courseId ? c1 : '#94a3b8'}">
     <button class="chk" data-done="${esc(t.id)}" aria-label="${t.done ? 'Desmarcar' : 'Marcar como feita'}" aria-pressed="${t.done}">${ICK}</button>
     <button class="tb" data-open="${esc(t.id)}"><span class="tt">${esc(t.title)}</span>
@@ -261,19 +266,20 @@ function taskRow(t) {
 }
 const listOf = (arr, emptyTitle, emptyText) => arr.length ? `<div class="list">${arr.map(taskRow).join('')}</div>` : `<div class="empty"><b>${emptyTitle}</b>${emptyText}</div>`;
 const byDue = (a, b) => (a.due || '9999').localeCompare(b.due || '9999') || (a.time || '').localeCompare(b.time || '');
-const pending = () => S.tasks.filter(t => !t.done);
+const live = () => { const k = key(today()); return S.tasks.filter(t => !t.due || t.due >= k); };
+const pending = () => live().filter(t => !t.done);
 const connectCard = () => `<div class="connect"><h2>Conecte seu Google Classroom</h2><p>As tarefas, provas e avisos das suas turmas aparecem aqui sozinhos, organizados no calendário.</p><div class="btns"><button class="btn pri" data-act="${S.clientId ? 'sync' : 'cfg'}">${S.clientId ? 'Entrar com Google' : 'Configurar conexão'}</button><button class="btn" data-act="new">Adicionar tarefa à mão</button></div></div>`;
 
 function vHoje() {
   const h = new Date().getHours();
   const hi = h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
   const p = pending().filter(t => t.due).sort(byDue);
-  const late = p.filter(t => diffDays(t.due) < 0);
   const tod = p.filter(t => diffDays(t.due) === 0);
   const tom = p.filter(t => diffDays(t.due) === 1);
   const week = p.filter(t => { const n = diffDays(t.due); return n > 1 && n <= 7; });
   const provas = p.filter(t => t.type === 'prova' && diffDays(t.due) >= 0 && diffDays(t.due) <= 14);
-  const wk = S.tasks.filter(t => t.due && diffDays(t.due) >= -6 && diffDays(t.due) <= 7);
+  const wk = live().filter(t => t.due && diffDays(t.due) <= 6);
+  const feitas = wk.filter(t => t.done).length;
   const pct = wk.length ? Math.round(wk.filter(t => t.done).length / wk.length * 100) : 0;
   const nx = p.find(t => diffDays(t.due) >= 0);
     let next = '';
@@ -281,15 +287,17 @@ function vHoje() {
     const [c1, c2] = colorOf(nx.courseId), n = diffDays(nx.due);
     next = `<div class="next" style="--c1:${c1};--c2:${c2}" data-open="${esc(nx.id)}" role="button" tabindex="0"><small>Próxima entrega · ${esc(courseName(nx.courseId))}</small><h2>${esc(nx.title)}</h2><div class="cd"><span>${n === 0 ? 'É hoje!' : n === 1 ? 'Amanhã' : `Faltam ${n} dias`}</span><span>${longDate(nx.due)}${nx.time ? ' · ' + nx.time : ''}</span></div></div>`;
   }
-  const sub = !S.tasks.length ? 'Vamos organizar seus estudos.' : !p.length ? 'Tudo em dia. Bom trabalho!' : tod.length ? `Você tem ${tod.length} entrega${tod.length > 1 ? 's' : ''} para hoje.` : `${p.length} atividade${p.length > 1 ? 's' : ''} pendente${p.length > 1 ? 's' : ''}.`;
+  const sub = !live().length ? 'Vamos organizar seus estudos.' : !p.length ? 'Tudo em dia. Bom trabalho!' : tod.length ? `Você tem ${tod.length} entrega${tod.length > 1 ? 's' : ''} para hoje.` : `${p.length} atividade${p.length > 1 ? 's' : ''} pendente${p.length > 1 ? 's' : ''}.`;
   return `<section class="hero">
       <p class="hi">${longDate(key(today())).replace(/^./, c => c.toUpperCase())}</p>
       <h1>${hi}${S.name ? ', ' + esc(S.name) : ''}</h1><p class="lead">${sub}</p>
-      <div class="prog" aria-label="Semana ${pct}% concluída"><div class="bar"><i style="width:${pct}%"></i></div><span>${pct}% da semana</span></div></section>
+      <div class="prog" aria-label="Semana ${pct}% concluída"><div class="bar"><i style="width:${pct}%"></i></div><span>${pct}% dos próximos 7 dias</span></div></section>
     ${!S.lastSync && !S.tasks.length ? connectCard() : ''}
-    <div class="stats"><div class="stat t"><b>${week.length + tod.length + tom.length}</b><span>para os próximos 7 dias</span></div><div class="stat g"><b>${provas.length}</b><span>${provas.length === 1 ? 'prova' : 'provas'} em 2 semanas</span></div><div class="stat r"><b>${late.length}</b><span>${late.length === 1 ? 'atrasada' : 'atrasadas'}</span></div></div>
+    <div class="stats">
+      <div class="stat"><i class="si">${IC.cal}</i><b>${week.length + tod.length + tom.length}</b><span>para os próximos 7 dias</span></div>
+      <div class="stat g"><i class="si">${IC.cap}</i><b>${provas.length}</b><span>${provas.length === 1 ? 'prova' : 'provas'} em 2 semanas</span></div>
+      <div class="stat t"><i class="si">${IC.ok}</i><b>${feitas}</b><span>${feitas === 1 ? 'feita' : 'feitas'} esta semana</span></div></div>
     ${next}
-    ${late.length ? `<div class="sec"><h2>Atrasadas</h2><span>${late.length}</span></div>${listOf(late)}` : ''}
     <div class="sec"><h2>Hoje</h2><span>${tod.length || ''}</span></div>${listOf(tod, 'Nada para hoje', 'Aproveite para adiantar o que vem aí.')}
     <div class="sec"><h2>Amanhã</h2><span>${tom.length || ''}</span></div>${listOf(tom, 'Amanhã está livre', 'Nenhuma entrega marcada.')}
     <div class="sec"><h2>Próximos dias</h2><span>${week.length || ''}</span></div>${listOf(week, 'Semana tranquila', 'Nada marcado para os próximos dias.')}`;
@@ -300,7 +308,7 @@ function vAgenda() {
   const first = new Date(y, m, 1).getDay(), days = new Date(y, m + 1, 0).getDate();
   const tk = key(today());
   const by = {};
-  for (const t of S.tasks) if (t.due) (by[t.due] = by[t.due] || []).push(t);
+  for (const t of live()) if (t.due) (by[t.due] = by[t.due] || []).push(t);
   let cells = '';
   for (let i = 0; i < first; i++) cells += '<div class="day out"></div>';
   for (let d = 1; d <= days; d++) {
@@ -311,7 +319,7 @@ function vAgenda() {
   const sel = (by[selDay] || []).sort(byDue);
   return `<div class="ph"><h1>Agenda</h1></div>
     <div class="cal"><div class="calh"><h2>${MES[m]} ${y}</h2><button class="ib" data-cal="-1" aria-label="Mês anterior"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><button class="today-btn" data-cal="0">Hoje</button><button class="ib" data-cal="1" aria-label="Próximo mês"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div>
-    <div class="wk">${['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map(d => `<span>${d}</span>`).join('')}</div><div class="grid">${cells}</div></div>
+    <div class="wk">${['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB'].map(d => `<span>${d}</span>`).join('')}</div><div class="grid">${cells}</div></div>
     <div class="sec"><h2>${longDate(selDay).replace(/^./, c => c.toUpperCase())}</h2><span>${sel.length ? sel.length + ' atividade' + (sel.length > 1 ? 's' : '') : ''}</span></div>
     ${listOf(sel, 'Dia livre', 'Toque no + para marcar algo neste dia.')}`;
 }
@@ -320,14 +328,14 @@ function vTurmas() {
   if (!S.courses.length) return `<div class="ph"><h1>Turmas</h1></div>${connectCard()}`;
   return `<div class="ph"><h1>Turmas</h1></div><div class="courses">${S.courses.map((c, i) => {
     const [c1, c2] = colorOf(c.id);
-    const pend = S.tasks.filter(t => t.courseId === c.id && !t.done && t.due && diffDays(t.due) >= 0).length;
+    const pend = live().filter(t => t.courseId === c.id && !t.done).length;
     const av = S.anns.filter(a => a.courseId === c.id).length;
     return `<button class="course" data-course="${esc(c.id)}" style="--c1:${c1};--c2:${c2}"><svg class="deco" viewBox="0 0 24 24">${DECO[i % DECO.length]}</svg><div><h3>${esc(c.name)}</h3>${c.section || c.room ? `<p>${esc([c.section, c.room].filter(Boolean).join(' · '))}</p>` : ''}</div><div class="cnt"><span>${pend} pendente${pend === 1 ? '' : 's'}</span><span>${av} aviso${av === 1 ? '' : 's'}</span></div></button>`;
   }).join('')}</div>`;
 }
 
 function vTarefas() {
-  let arr = S.tasks.slice();
+  let arr = live();
   if (taskFilter === 'pend') arr = arr.filter(t => !t.done && t.due);
   if (taskFilter === 'done') arr = arr.filter(t => t.done);
   if (taskFilter === 'semprazo') arr = arr.filter(t => !t.due && !t.done);
@@ -453,7 +461,7 @@ function openCourse(id) {
   let view = 'tasks';
   const s = sheet('', true);
   const draw = () => {
-    const ts = S.tasks.filter(t => t.courseId === id).sort(byDue);
+    const ts = live().filter(t => t.courseId === id).sort(byDue);
     const pend = ts.filter(t => !t.done), done = ts.filter(t => t.done);
     const an = S.anns.filter(a => a.courseId === id);
     s.innerHTML = `<div class="grab"></div><div class="course" style="--c1:${c1};--c2:${c2};min-height:110px;margin-bottom:14px"><div><h3>${esc(c.name)}</h3>${c.section ? `<p>${esc(c.section)}</p>` : ''}</div>${c.link ? `<a class="btn sm" style="position:relative;align-self:flex-start;margin-top:10px;background:rgba(0,0,0,.25);border:0;color:#fff" href="${esc(c.link)}" target="_blank" rel="noopener">Abrir no Classroom</a>` : ''}</div>
