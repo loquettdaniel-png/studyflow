@@ -130,7 +130,7 @@ function getToken(interactive) {
       },
       error_callback: e => rej(new Error(e.type === 'popup_closed' ? 'Login cancelado' : (e.message || 'Login falhou')))
     });
-    tokenClient.requestAccessToken(Object.assign({ prompt: S.lastSync ? '' : 'consent' }, S.email ? { login_hint: S.email, hint: S.email } : {}));
+    tokenClient.requestAccessToken(Object.assign({ prompt: S.lastSync ? '' : 'select_account consent' }, S.email ? { login_hint: S.email, hint: S.email } : {}));
   }));
 }
 async function api(path, t) {
