@@ -171,7 +171,7 @@ async function sync(interactive = true) {
       const u = await api('https://www.googleapis.com/oauth2/v3/userinfo', t);
       S.name = u.given_name || u.name || S.name; S.photo = u.picture || S.photo; S.email = u.email || S.email;
     } catch (e) {}
-    const cs = await all('courses?studentId=me&courseStates=ACTIVE', 'courses', t);
+    const cs = await all('courses?courseStates=ACTIVE', 'courses', t);
     const old = new Map(S.courses.map(c => [c.id, c]));
     S.courses = cs.map((c, i) => ({ id: c.id, name: c.name, section: c.section || '', room: c.room || '', link: c.alternateLink, color: old.has(c.id) ? old.get(c.id).color : (S.courses.length + i) % PAL.length }));
     const prev = new Map(S.tasks.map(x => [x.id, x]));
