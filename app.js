@@ -606,6 +606,14 @@ function autoSync() {
 }
 autoSync();
 setInterval(() => { if (!document.hidden && tokOk() && Date.now() - S.lastSync > 15 * 60000) sync(false); }, 60000);
-if ('serviceWorker' in navigator) { try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {} }
+if ('serviceWorker' in navigator) {
+  try {
+    const hadSW = !!navigator.serviceWorker.controller; let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadSW && !reloaded) { reloaded = true; location.reload(); } });
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => {
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') r.update().catch(() => {}); });
+    }).catch(() => {});
+  } catch (e) {}
+}
 setInterval(() => { if (!syncing) setSync(false); }, 60000);
 }
