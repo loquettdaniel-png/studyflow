@@ -286,3 +286,56 @@ body{background:radial-gradient(120% 50% at 50% -10%,#fbf5e6 0,rgba(251,245,230,
 @keyframes rise{from{opacity:0;transform:translateY(10px)}}
 #view.enter > *{animation:rise .38s cubic-bezier(.2,.8,.2,1) both}
 #view.enter > *:nth-child(2){animation-delay:.04s}#view.enter > *:nth-child(3){animation-delay:.08s}#view.enter > *:nth-child(4){animation-delay:.12s}#view.enter > *:nth-child(5){animation-delay:.16s}#view.enter > *:nth-child(n+6){animation-delay:.2s}
+
+/* ===== v3: letras estilizadas e fundo com efeitos ===== */
+:root{--royal:'Cinzel',var(--serif);--deco:'Cinzel Decorative','Cinzel',serif}
+html{background:var(--bg)}
+body{background:transparent}
+
+/* fundo: brilhos dourados se movendo, poeira dourada e o dragão bem clarinho */
+body::before{content:"";position:fixed;inset:-20%;z-index:-2;pointer-events:none;
+  background:
+    radial-gradient(28% 22% at 18% 22%,rgba(226,197,124,.38),transparent 70%),
+    radial-gradient(24% 20% at 85% 35%,rgba(240,215,143,.30),transparent 70%),
+    radial-gradient(30% 24% at 60% 85%,rgba(217,178,90,.22),transparent 70%),
+    radial-gradient(22% 18% at 10% 75%,rgba(250,236,200,.5),transparent 70%);
+  filter:blur(18px);animation:drift 26s ease-in-out infinite alternate;will-change:transform}
+@keyframes drift{0%{transform:translate3d(0,0,0) scale(1)}50%{transform:translate3d(4%,-3%,0) scale(1.06)}100%{transform:translate3d(-4%,3%,0) scale(1)}}
+body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:
+    radial-gradient(circle,rgba(191,149,58,.55) 0 1.2px,transparent 1.6px) 0 0/46px 46px,
+    radial-gradient(circle,rgba(217,178,90,.45) 0 1px,transparent 1.4px) 23px 23px/46px 46px;
+  opacity:.5;animation:twinkle 5s ease-in-out infinite alternate;
+  -webkit-mask-image:linear-gradient(180deg,rgba(0,0,0,.9),rgba(0,0,0,.25) 45%,rgba(0,0,0,.7));mask-image:linear-gradient(180deg,rgba(0,0,0,.9),rgba(0,0,0,.25) 45%,rgba(0,0,0,.7))}
+@keyframes twinkle{from{opacity:.28}to{opacity:.6}}
+
+/* letras */
+.logo span{font-family:var(--deco);font-size:19px;letter-spacing:.01em}
+.ph h1,.hero h1{font-family:var(--royal);font-weight:800;letter-spacing:.02em;
+  background:linear-gradient(100deg,#1d2a33 0%,#1d2a33 38%,#b8892c 46%,#f3dc98 50%,#b8892c 54%,#1d2a33 62%,#1d2a33 100%) 0 0/300% 100%;
+  -webkit-background-clip:text;background-clip:text;color:transparent;animation:shine 7s ease-in-out infinite}
+@keyframes shine{0%,35%{background-position:100% 0}75%,100%{background-position:0 0}}
+.ph h1{font-size:36px}
+.ph h1::after,.hero h1::after{width:60px;height:3px;background:linear-gradient(90deg,transparent,var(--gold) 20%,#f0d78f 50%,var(--gold) 80%,transparent);
+  -webkit-mask:none}
+.calh h2,.next h2,.course h3,.sh h2{font-family:var(--royal);font-weight:700;letter-spacing:.015em}
+.stat b{font-family:var(--royal);font-weight:800}
+.hero .hi,.next small{font-family:var(--royal);font-weight:700;letter-spacing:.12em}
+.sec h2{font-family:var(--royal);font-weight:700;letter-spacing:.04em;font-size:15px}
+.wk span{font-family:var(--royal);font-weight:800}
+.day span{font-family:var(--royal);font-weight:700}
+.nav button{font-family:var(--royal);font-weight:700;letter-spacing:.03em;font-size:11px}
+
+/* cartões com vidro e brilho */
+.list,.stat,.cal,.course,.box,.ann,.empty{background-color:rgba(255,255,255,.86);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.hero{background:linear-gradient(150deg,rgba(255,253,248,.92),rgba(251,243,223,.92))}
+.hero .bar i,.cal::before{background-size:200% 100%;animation:goldflow 4s linear infinite}
+.hero .bar i{background-image:linear-gradient(90deg,#a37a24,#d9b25a,#f6e2a6,#d9b25a,#a37a24)}
+.cal::before{background-image:linear-gradient(90deg,#a37a24,#e2c57c,#f6e2a6,#e2c57c,#a37a24)}
+@keyframes goldflow{to{background-position:-200% 0}}
+.fab{animation:glow 3.2s ease-in-out infinite}
+@keyframes glow{0%,100%{box-shadow:0 10px 24px rgba(29,42,51,.28),0 0 0 0 rgba(217,178,90,0)}50%{box-shadow:0 10px 24px rgba(29,42,51,.28),0 0 0 6px rgba(217,178,90,.18)}}
+.day.now span{animation:glow2 2.6s ease-in-out infinite}
+@keyframes glow2{50%{box-shadow:0 0 0 4px rgba(217,178,90,.25)}}
+.top{background:rgba(255,255,255,.8)}
+html::after{content:"";position:fixed;right:-70px;bottom:90px;width:280px;height:280px;z-index:-1;pointer-events:none;background:url(icons/dragon.svg) center/contain no-repeat;opacity:.07;transform:scaleX(-1)}
