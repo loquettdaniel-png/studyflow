@@ -400,7 +400,7 @@ function render() {
   setSync(syncing);
   if (tab === 'hoje') startAurora(); else stopAurora();
 }
-function go(t) { tab = t; if (location.hash.slice(1) !== t) history.replaceState(null, '', '#' + t); render(); window.scrollTo(0, 0); }
+function go(t) { tab = t; if (location.hash.slice(1) !== t) history.replaceState(null, '', '#' + t); const v = $('#view'); v.classList.remove('enter'); void v.offsetWidth; v.classList.add('enter'); render(); window.scrollTo(0, 0); }
 
 /* ---------- Folhas ---------- */
 function sheet(html, full) {
